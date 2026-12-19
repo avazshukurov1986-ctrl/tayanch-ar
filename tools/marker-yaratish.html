@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>Marker yaratish — chizma.svg → chizma.png + targets.mind</title>
+<style>body{font:16px system-ui,sans-serif;margin:24px;max-width:760px}img{max-width:100%;border:1px solid #999}#log{white-space:pre-wrap;background:#f4f4f4;padding:10px}</style>
+</head>
+<body>
+<h1>Marker yaratish</h1>
+<p>chizma.svg ni PNG ga aylantiradi va undan MindAR marker faylini (targets.mind) tuzadi.
+Chizmani o'zgartirsangiz, shu sahifani qayta oching.</p>
+<button id="run">Boshlash</button>
+<div id="log"></div>
+<p id="links"></p>
+<img id="preview" alt="">
+<script type="module">
+import 'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js';
+
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; };
+const WIDTH = 2000; // PNG kengligi, piksel
+
+async function svgToPng() {
+  const svgText = await (await fetch('../chizma.svg', { cache: 'no-store' })).text();
+  const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+  const img = new Image();
+  await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+  const c = document.createElement('canvas');
+  c.width = WIDTH; c.height = Math.round(WIDTH * 210 / 297);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob(ok, 'image/png'));
+}
+
+async function save(name, blob) {
+  // Mahalliy serverda ishlasa — faylni loyihaga yozadi; aks holda yuklab olish havolasini beradi
+  try {
+    const r = await fetch('/save?f=' + name, { method: 'POST', body: blob });
+    if (r.ok) { log('Saqlandi: ' + name); return; }
+  } catch {}
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.textContent = name + ' ni yuklab olish';
+  document.getElementById('links').append(a, ' ');
+}
+
+document.getElementById('run').onclick = async () => {
+  const t0 = performance.now();
+  log('SVG → PNG…');
+  const png = await svgToPng();
+  document.getElementById('preview').src = URL.createObjectURL(png);
+  await save('chizma.png', png);
+
+  const img = new Image();
+  img.src = URL.createObjectURL(png);
+  await img.decode();
+  log('Marker tuzilmoqda (bir necha soniya)…');
+  const compiler = new window.MINDAR.IMAGE.Compiler();
+  await compiler.compileImageTargets([img], (p) => { document.title = 'Marker ' + p.toFixed(0) + '%'; });
+  const data = compiler.exportData();
+  await save('targets.mind', new Blob([data]));
+  log('Tayyor: ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s, targets.mind = ' + data.byteLength + ' bayt');
+  window.__done = true;
+};
+</script>
+</body>
+</html>
